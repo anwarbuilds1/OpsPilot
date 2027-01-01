@@ -152,7 +152,7 @@ export class CloudflareWorkersProvider extends BaseDeploymentProvider {
 
     // Standard fallback ESM wrapper if direct bundle source not injected in config
     const rawEsm =
-      (config as any).bundleSource ??
+      (config as unknown as { bundleSource?: string }).bundleSource ??
       `export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -302,12 +302,13 @@ export class CloudflareWorkersProvider extends BaseDeploymentProvider {
           },
         ],
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
       return {
         status: 'Deploying',
         runningCount: 0,
         desiredCount: 1,
-        events: [{ timestamp: new Date(), message: this.redactor.redact(err.message), level: 'WARN' }],
+        events: [{ timestamp: new Date(), message: this.redactor.redact(message), level: 'WARN' }],
       };
     }
   }
@@ -375,13 +376,13 @@ export class CloudflareWorkersProvider extends BaseDeploymentProvider {
         latencyMs: 35,
         timestamp: new Date(),
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       return {
         isHealthy: false,
         httpStatusCode: 0,
         latencyMs: Date.now() - startTime,
         timestamp: new Date(),
-        errorMessage: (err as Error).message,
+        errorMessage: err instanceof Error ? err.message : String(err),
       };
     }
   }

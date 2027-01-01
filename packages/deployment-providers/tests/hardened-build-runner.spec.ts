@@ -193,4 +193,50 @@ describe('HardenedBuildRunner Security & Isolation Controls', () => {
       /commandArgs cannot contain null bytes/
     );
   });
+
+  it('strictly rejects path traversal in volumeMounts such as /tmp/../etc', () => {
+    const traversalTask: BuildRunnerTask = {
+      ...validTask,
+      volumeMounts: [{ hostPath: '/tmp/../etc/passwd', containerPath: '/workspace/passwd' }],
+    };
+    expect(() => runner.prepareExecutionSpec('runner:latest', traversalTask)).toThrow(
+      SecurityViolationException
+    );
+
+    const relativeTask: BuildRunnerTask = {
+      ...validTask,
+      volumeMounts: [{ hostPath: 'relative/path', containerPath: '/workspace/rel' }],
+    };
+    expect(() => runner.prepareExecutionSpec('runner:latest', relativeTask)).toThrow(
+      SecurityViolationException
+    );
+
+    const runMountTask: BuildRunnerTask = {
+      ...validTask,
+      volumeMounts: [{ hostPath: '/run/containerd', containerPath: '/workspace/run' }],
+    };
+    expect(() => runner.prepareExecutionSpec('runner:latest', runMountTask)).toThrow(
+      SecurityViolationException
+    );
+  });
+
+  it('strictly rejects alternative shell wrappers and env-prefixed shells in commandArgs', () => {
+    expect(() =>
+      runner.prepareExecutionSpec('runner:latest', {
+        ...validTask,
+        commandArgs: ['dash', '-c', 'id'],
+      })
+    ).toThrow(SecurityViolationException);
+
+    expect(() =>
+      runner.prepareExecutionSpec('runner:latest', {
+        ...validTask,
+        commandArgs: ['/usr/bin/env', 'sh', '-c', 'id'],
+      })
+    ).toThrow(SecurityViolationException);
+  });
+
+  it('generates safe argv array for container cleanup', () => {
+    expect(runner.generateCleanupArgv('bld-001')).toEqual(['docker', 'rm', '-f', 'opspilot-build-bld-001']);
+  });
 });

@@ -1,15 +1,11 @@
 module.exports = {
   root: true,
-  parser: '@babel/eslint-parser',
+  parser: '@typescript-eslint/parser',
   parserOptions: {
-    requireConfigFile: false,
-    babelOptions: {
-      presets: ['@babel/preset-typescript'],
-    },
     ecmaVersion: 'latest',
     sourceType: 'module',
   },
-  plugins: ['import'],
+  plugins: ['@typescript-eslint', 'import'],
   env: {
     es2022: true,
     node: true,
@@ -26,6 +22,7 @@ module.exports = {
     },
   },
   rules: {
+    '@typescript-eslint/no-explicit-any': 'error',
     'import/no-restricted-paths': [
       'error',
       {

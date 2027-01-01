@@ -5,7 +5,10 @@ import { Pool, PoolClient } from 'pg';
 export const MIGRATION_LOCK_ID = 7483921;
 
 export class MigrationRunner {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly lockId: number = MIGRATION_LOCK_ID,
+  ) {}
 
   private async ensureMigrationTable(client: PoolClient): Promise<void> {
     await client.query(`
@@ -19,7 +22,7 @@ export class MigrationRunner {
   async up(migrationsDir: string): Promise<string[]> {
     const client = await this.pool.connect();
     try {
-      await client.query('SELECT pg_advisory_lock($1);', [MIGRATION_LOCK_ID]);
+      await client.query('SELECT pg_advisory_lock($1);', [this.lockId]);
       await this.ensureMigrationTable(client);
 
       const appliedResult = await client.query<{ version: string }>(
@@ -58,7 +61,7 @@ export class MigrationRunner {
       return executed;
     } finally {
       try {
-        await client.query('SELECT pg_advisory_unlock($1);', [MIGRATION_LOCK_ID]);
+        await client.query('SELECT pg_advisory_unlock($1);', [this.lockId]);
       } catch {
         // Advisory lock is session-scoped; if the connection was severed,
         // PostgreSQL automatically releases any session advisory locks.
@@ -71,7 +74,7 @@ export class MigrationRunner {
   async down(migrationsDir: string): Promise<string[]> {
     const client = await this.pool.connect();
     try {
-      await client.query('SELECT pg_advisory_lock($1);', [MIGRATION_LOCK_ID]);
+      await client.query('SELECT pg_advisory_lock($1);', [this.lockId]);
       await this.ensureMigrationTable(client);
 
       const appliedResult = await client.query<{ version: string }>(
@@ -104,7 +107,7 @@ export class MigrationRunner {
       return executed;
     } finally {
       try {
-        await client.query('SELECT pg_advisory_unlock($1);', [MIGRATION_LOCK_ID]);
+        await client.query('SELECT pg_advisory_unlock($1);', [this.lockId]);
       } catch {
         // Advisory lock is session-scoped; if the connection was severed,
         // PostgreSQL automatically releases any session advisory locks.

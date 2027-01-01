@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { DomainException } from '@opspilot/domain';
 
 export class SecurityViolationException extends DomainException {
@@ -188,13 +189,20 @@ export class HardenedBuildRunner {
   }
 
   /**
-   * Generates a deterministic container cleanup command to terminate and remove orphaned containers.
+   * Generates a deterministic container cleanup argv array to terminate and remove orphaned containers.
    */
-  generateCleanupCommand(buildId: string): string {
+  generateCleanupArgv(buildId: string): readonly string[] {
     if (!buildId || !/^[a-zA-Z0-9_-]+$/.test(buildId)) {
       throw new SecurityViolationException('Invalid buildId for container cleanup', { buildId });
     }
-    return `docker rm -f opspilot-build-${buildId}`;
+    return ['docker', 'rm', '-f', `opspilot-build-${buildId}`];
+  }
+
+  /**
+   * Generates a deterministic container cleanup command to terminate and remove orphaned containers.
+   */
+  generateCleanupCommand(buildId: string): string {
+    return this.generateCleanupArgv(buildId).join(' ');
   }
 
   /**
@@ -245,8 +253,14 @@ export class HardenedBuildRunner {
         }
       }
       if (task.commandArgs.length > 0) {
-        const first = task.commandArgs[0]?.trim();
-        if ((first === 'sh' || first === 'bash' || first === '/bin/sh' || first === '/bin/bash') && task.commandArgs.includes('-c')) {
+        const forbiddenShells = new Set(['sh', 'bash', 'dash', 'ash', 'zsh', 'ksh', 'fish']);
+        const first = path.posix.basename(task.commandArgs[0].trim());
+        const second = task.commandArgs[1] ? path.posix.basename(task.commandArgs[1].trim()) : '';
+        const hasEvalFlag = task.commandArgs.includes('-c') || task.commandArgs.includes('-lc');
+        if (
+          (forbiddenShells.has(first) && hasEvalFlag) ||
+          (first === 'env' && forbiddenShells.has(second) && hasEvalFlag)
+        ) {
           throw new SecurityViolationException(
             'CRITICAL SECURITY VIOLATION: Wrapping build commands in shell execution (sh -c / bash -c) is strictly forbidden.',
             { commandArgs: task.commandArgs }
@@ -284,9 +298,12 @@ export class HardenedBuildRunner {
     // Check volume mounts for host socket or dangerous paths
     if (task.volumeMounts) {
       for (const mount of task.volumeMounts) {
+        const normalizedHost = path.posix.normalize(mount.hostPath);
+        const normalizedContainer = path.posix.normalize(mount.containerPath);
+
         if (
-          mount.hostPath.includes('docker.sock') ||
-          mount.containerPath.includes('docker.sock')
+          normalizedHost.includes('docker.sock') ||
+          normalizedContainer.includes('docker.sock')
         ) {
           throw new SecurityViolationException(
             'CRITICAL SECURITY VIOLATION: Mounting /var/run/docker.sock into build runners is strictly forbidden.',
@@ -294,9 +311,19 @@ export class HardenedBuildRunner {
           );
         }
 
-        const sensitiveDirs = ['/', '/etc', '/proc', '/sys', '/root', '/bin', '/usr', '/var', '/var/run', '/dev', '/boot', '/lib', '/lib64'];
+        if (!normalizedHost.startsWith('/')) {
+          throw new SecurityViolationException(
+            `Relative host volume mount path '${mount.hostPath}' is forbidden.`,
+            { mount }
+          );
+        }
+
+        const sensitiveDirs = ['/', '/etc', '/proc', '/sys', '/root', '/bin', '/usr', '/var', '/var/run', '/run', '/dev', '/boot', '/lib', '/lib64'];
         for (const sensitive of sensitiveDirs) {
-          if (mount.hostPath === sensitive || (mount.hostPath.startsWith(`${sensitive}/`) && !mount.hostPath.startsWith('/tmp'))) {
+          if (
+            normalizedHost === sensitive ||
+            (sensitive !== '/' && normalizedHost.startsWith(`${sensitive}/`))
+          ) {
             throw new SecurityViolationException(
               `Mounting host root/system directory '${mount.hostPath}' into build runner is forbidden.`,
               { mount }

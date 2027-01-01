@@ -59,11 +59,12 @@ describe('Adversarial Database Concurrency & Lock Resilience', () => {
 
   it('Scenario 2: Migration failure inside transaction rolls back and releases advisory lock and client', async () => {
     const testSchema = 'test_adv_migration_failure';
+    const scenarioLockId = MIGRATION_LOCK_ID + 102;
     await adminPool.query(`DROP SCHEMA IF EXISTS ${testSchema} CASCADE;`);
     await adminPool.query(`CREATE SCHEMA ${testSchema};`);
 
     const testPool = createDatabasePool({ options: `-c search_path=${testSchema}` });
-    const runner = new MigrationRunner(testPool);
+    const runner = new MigrationRunner(testPool, scenarioLockId);
 
     // Create temporary directory with an invalid migration
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opspilot-mig-fail-'));
@@ -85,10 +86,10 @@ describe('Adversarial Database Concurrency & Lock Resilience', () => {
       try {
         const lockAcquired = await probeClient.query<{ acquired: boolean }>(
           'SELECT pg_try_advisory_lock($1) as acquired;',
-          [MIGRATION_LOCK_ID]
+          [scenarioLockId]
         );
         expect(lockAcquired.rows[0].acquired).toBe(true);
-        await probeClient.query('SELECT pg_advisory_unlock($1);', [MIGRATION_LOCK_ID]);
+        await probeClient.query('SELECT pg_advisory_unlock($1);', [scenarioLockId]);
       } finally {
         probeClient.release();
       }

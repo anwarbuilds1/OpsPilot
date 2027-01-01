@@ -128,13 +128,14 @@ export class CloudflareTelemetryService implements ICloudflareTelemetryService {
         rawHeaders: headersRecord,
         timestamp,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       return {
         url,
         isHealthy: false,
         httpStatusCode: 0,
         latencyMs: Date.now() - startTime,
-        cloudflareErrorMessage: SecretRedactor.redactText(err.message),
+        cloudflareErrorMessage: SecretRedactor.redactText(msg),
         rawHeaders: {},
         timestamp,
       };

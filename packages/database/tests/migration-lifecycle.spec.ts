@@ -25,7 +25,7 @@ describe('PostgreSQL Migration Lifecycle (Isolated Schema)', () => {
     isolatedPool = createDatabasePool({
       options: `-c search_path=${TEST_SCHEMA}`,
     });
-    runner = new MigrationRunner(isolatedPool);
+    runner = new MigrationRunner(isolatedPool, 7483999);
   });
 
   afterAll(async () => {

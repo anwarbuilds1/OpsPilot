@@ -90,21 +90,21 @@ export class CloudflareApiClient implements ICloudflareApiClient {
         }
 
         if (!response.ok) {
-          let errBody: any;
+          let errBody: { errors?: Array<{ message?: string; code?: number }> };
           try {
-            errBody = await response.json();
+            errBody = (await response.json()) as { errors?: Array<{ message?: string; code?: number }> };
           } catch {
             errBody = { errors: [{ message: response.statusText }] };
           }
 
           const rawMsg = errBody?.errors?.[0]?.message ?? `HTTP ${response.status} ${response.statusText}`;
           const safeMsg = SecretRedactor.redactText(rawMsg);
-          throw new CloudflareApiError(safeMsg, response.status, errBody?.errors ?? []);
+          throw new CloudflareApiError(safeMsg, response.status, (errBody?.errors ?? []) as Array<{ code: number; message: string }>);
         }
 
         const data = await response.json();
         return data as T;
-      } catch (error: any) {
+      } catch (error: unknown) {
         if (error instanceof CloudflareApiError) {
           throw error;
         }
@@ -115,7 +115,8 @@ export class CloudflareApiClient implements ICloudflareApiClient {
           continue;
         }
 
-        const safeErr = SecretRedactor.redactText(error?.message ?? String(error));
+        const msg = error instanceof Error ? error.message : String(error);
+        const safeErr = SecretRedactor.redactText(msg);
         throw new CloudflareApiError(`Network failure while contacting Cloudflare API: ${safeErr}`, 0);
       }
     }
@@ -158,7 +159,7 @@ export class CloudflareApiClient implements ICloudflareApiClient {
       try {
         await this.request(endpoint, apiToken, { method: 'GET' });
         return true;
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (err instanceof CloudflareApiError && (err.statusCode === 401 || err.statusCode === 403)) {
           return false;
         }

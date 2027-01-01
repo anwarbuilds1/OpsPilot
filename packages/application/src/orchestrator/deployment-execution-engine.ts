@@ -21,14 +21,14 @@ export interface IDbDeploymentsSink {
     organizationId: string,
     status: DeploymentStatus,
     failureReason?: string,
-  ): Promise<any>;
+  ): Promise<unknown>;
   recordEvent?(event: {
-    deploymentId: string;
-    organizationId: string;
-    stage: string;
-    message: string;
-    level: 'INFO' | 'WARN' | 'ERROR';
-  }): Promise<any>;
+    deploymentId: string,
+    organizationId: string,
+    stage: string,
+    message: string,
+    level: 'INFO' | 'WARN' | 'ERROR',
+  }): Promise<unknown>;
 }
 
 export type DeploymentSink = IDeploymentRepositoryPort | IDbDeploymentsSink;
@@ -90,7 +90,7 @@ export class DeploymentExecutionEngine {
     if (this.dbSink) {
       // Check if sink implements IDeploymentRepositoryPort (with fromStatus) or IDbDeploymentsSink
       if ('transitionStatus' in this.dbSink) {
-        const transitionFn = this.dbSink.transitionStatus as (...args: any[]) => Promise<any>;
+        const transitionFn = this.dbSink.transitionStatus as (...args: unknown[]) => Promise<unknown>;
         // If method accepts 5 parameters, it is IDeploymentRepositoryPort(id, org, fromStatus, toStatus, reason)
         if (transitionFn.length >= 4) {
           await transitionFn.call(
@@ -114,7 +114,7 @@ export class DeploymentExecutionEngine {
       }
 
       if (this.dbSink.recordEvent) {
-        const recordFn = this.dbSink.recordEvent as (...args: any[]) => Promise<any>;
+        const recordFn = this.dbSink.recordEvent as (...args: unknown[]) => Promise<unknown>;
         if (recordFn.length === 1) {
           await recordFn.call(this.dbSink, {
             deploymentId: config.deploymentId,
@@ -188,7 +188,8 @@ export class DeploymentExecutionEngine {
       const deployResult: DeploymentResult = await provider.deploy(prepared, credentials);
 
       // 5. Deploying -> HealthChecking
-      const probeTargetUrl = deployResult.deployedUrl || `http://localhost:${(config as any).containerPort || 8080}`;
+      const containerPort = 'containerPort' in config ? config.containerPort : undefined;
+      const probeTargetUrl = deployResult.deployedUrl || `http://localhost:${containerPort || 8080}`;
       await this.stepTransition(
         config,
         currentStatus,
@@ -241,8 +242,8 @@ export class DeploymentExecutionEngine {
 
         const rollbackCredentials = {
           ...credentials,
-          scriptName: (config as any).scriptName ?? credentials['scriptName'],
-          projectName: (config as any).projectName ?? credentials['projectName'],
+          scriptName: ('scriptName' in config ? config.scriptName : undefined) ?? credentials['scriptName'],
+          projectName: ('projectName' in config ? config.projectName : undefined) ?? credentials['projectName'],
         };
 
         const rollbackResult = await provider.rollback(
@@ -293,8 +294,9 @@ export class DeploymentExecutionEngine {
         completedAt: new Date(),
         durationMs: Date.now() - startTime,
       };
-    } catch (err: any) {
-      const safeErrorMsg = this.redactor.redact(err.message ?? String(err));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      const safeErrorMsg = this.redactor.redact(message);
       this.logger?.error(`[${config.deploymentId}] Deployment execution failed: ${safeErrorMsg}`);
 
       const statusVal = currentStatus as DeploymentStatus;

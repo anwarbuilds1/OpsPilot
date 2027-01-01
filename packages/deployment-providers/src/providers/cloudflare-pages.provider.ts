@@ -120,7 +120,8 @@ export class CloudflarePagesProvider extends BaseDeploymentProvider {
     const filesMap = new Map<string, Buffer>();
     const manifest: Record<string, string> = {};
 
-    const rawFiles: Record<string, string | Buffer> = (config as any).sourceFiles ?? {
+    const rawFiles: Record<string, string | Buffer> =
+      (config as unknown as { sourceFiles?: Record<string, string | Buffer> }).sourceFiles ?? {
       '/index.html': `<!DOCTYPE html><html><head><title>${config.projectName}</title></head><body><h1>OpsPilot Pages Deployment</h1><p>Commit: ${config.commitSha}</p></body></html>`,
       [config.healthcheckPath.startsWith('/') ? config.healthcheckPath : `/${config.healthcheckPath}`]:
         JSON.stringify({ status: 'ok', project: config.projectName }),
@@ -319,12 +320,13 @@ export class CloudflarePagesProvider extends BaseDeploymentProvider {
           level: 'INFO' as const,
         })),
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
       return {
         status: 'Deploying',
         runningCount: 0,
         desiredCount: 1,
-        events: [{ timestamp: new Date(), message: this.redactor.redact(err.message), level: 'WARN' }],
+        events: [{ timestamp: new Date(), message: this.redactor.redact(message), level: 'WARN' }],
       };
     }
   }
@@ -409,13 +411,13 @@ export class CloudflarePagesProvider extends BaseDeploymentProvider {
         latencyMs: 25,
         timestamp: new Date(),
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       return {
         isHealthy: false,
         httpStatusCode: 0,
         latencyMs: Date.now() - startTime,
         timestamp: new Date(),
-        errorMessage: (err as Error).message,
+        errorMessage: err instanceof Error ? err.message : String(err),
       };
     }
   }
